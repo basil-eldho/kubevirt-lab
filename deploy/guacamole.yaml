@@ -27,6 +27,8 @@ metadata:
   namespace: default
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: mysql
@@ -37,7 +39,7 @@ spec:
     spec:
       initContainers:
       - name: extract-schema
-        image: guacamole/guacamole:1.5.4
+        image: guacamole/guacamole:1.5.5
         command:
           - /bin/sh
           - -c
@@ -69,7 +71,7 @@ spec:
           mountPath: /docker-entrypoint-initdb.d
         readinessProbe:
           exec:
-            command: ["mysqladmin", "ping", "-h", "localhost", "-u", "root", "-prootpass"]
+            command: ["mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-prootpass"]
           initialDelaySeconds: 20
           periodSeconds: 5
       volumes:
@@ -109,7 +111,7 @@ spec:
     spec:
       containers:
       - name: guacd
-        image: guacamole/guacd:1.5.4
+        image: guacamole/guacd:1.5.5
         ports:
         - containerPort: 4822
 ---
@@ -145,7 +147,7 @@ spec:
     spec:
       containers:
       - name: guacamole
-        image: guacamole/guacamole:1.5.4
+        image: guacamole/guacamole:1.5.5
         env:
         - name: GUACD_HOSTNAME
           value: guacd
