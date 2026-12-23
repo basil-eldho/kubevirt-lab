@@ -10,7 +10,7 @@ packer {
   required_plugins {
     kubevirt = {
       source  = "github.com/hashicorp/kubevirt" # NOT packer-plugin-kubevirt
-      version = ">= 0.8.0"
+      version = "= 1.1.0"
     }
   }
 }

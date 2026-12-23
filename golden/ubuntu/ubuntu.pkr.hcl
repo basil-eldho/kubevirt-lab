@@ -3,15 +3,14 @@
 #   kube_config, name, namespace, iso_volume_name, disk_size,
 #   instance_type, preference, installation_wait_timeout
 
-# packer {
-#   required_plugins {
-#     kubevirt = {
-#       source  = "github.com/hashicorp/kubevirt"
-#       version = ">= 0.8.0"
-#     }
-#   }
-# }
-# Commented out to use local dev build — see CONTRIBUTING.md
+packer {
+  required_plugins {
+    kubevirt = {
+      source  = "github.com/hashicorp/kubevirt"
+      version = "= 1.1.0"
+    }
+  }
+}
 
 variable "kube_config" {
   description = "Path to kubeconfig file"
@@ -36,7 +35,9 @@ variable "instance_type" {
 }
 
 variable "preference" {
-  default = "ubuntu"
+  # Must be a UEFI preference: "ubuntu" installs a BIOS bootloader, which the
+  # UEFI VMs in deploy/vm-ubuntu.yaml cannot boot.
+  default = "linux.efi"
 }
 
 
@@ -57,15 +58,14 @@ source "kubevirt-iso" "ubuntu" {
     pod {}
   }
 
-  # media_files_label = "cidata": cloud-init's NoCloud datasource auto-detects
-  # a disk labeled "cidata" without any kernel cmdline ds= parameter needed.
-  # This is the fix contributed to the plugin — replaces the OEMDRV approach
-  # which only works for Kickstart-based distros (Fedora, RHEL).
+  # media_label = "cidata": cloud-init's NoCloud datasource auto-detects a disk
+  # labeled "cidata" without any kernel cmdline ds= parameter needed. The
+  # default, OEMDRV, only works for Kickstart-based distros (Fedora, RHEL).
   media_files = [
     "./user-data",
     "./meta-data",
   ]
-  media_files_label = "cidata"
+  media_label = "cidata"
 
   # boot_wait: must be shorter than Ubuntu Server GRUB auto-boot timeout (~5s).
   # No ds= parameter needed — cloud-init finds the cidata disk automatically.

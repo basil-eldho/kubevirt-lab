@@ -154,7 +154,9 @@ import json, os
 print(json.dumps({"hostname": os.environ["HOSTNAME"], "port": os.environ["PORT"],
                   "username": os.environ["U"], "password": os.environ["PW"],
                   "security": "any", "ignore-cert": "true",
-                  "resize-method": "display-update", "enable-drive": "false"}))')
+                  "resize-method": "display-update", "enable-drive": "false",
+                  "enable-wallpaper": "true", "enable-theming": "true",
+                  "enable-font-smoothing": "true"}))')
 fi
 
 BODY=$(NAME="$NAME" PROTOCOL="$PROTOCOL" PARAMS="$PARAMS" python3 -c '

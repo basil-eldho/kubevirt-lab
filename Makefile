@@ -45,18 +45,15 @@ WIN_ISO_SHA256 ?=
 WIN_ISO_SIZE   ?=
 endif
 
-# Fork of hashicorp/packer-plugin-kubevirt. HTTPS so the clone needs no creds.
-PLUGIN_REPO ?= https://github.com/basil-eldho/packer-plugin-kubevirt.git
-PLUGIN_REF  ?= feat/configurable-media-files-label
-PLUGIN_DIR  ?= $(CURDIR)/packer-plugin-kubevirt
-# Must match required_plugins in golden/*/*.pkr.hcl — installing the fork under
-# the upstream name is what makes those templates resolve to it.
-PLUGIN_SOURCE := github.com/hashicorp/kubevirt
+# Upstream release of hashicorp/packer-plugin-kubevirt. The version must match
+# required_plugins in golden/*/*.pkr.hcl.
+PLUGIN_SOURCE  := github.com/hashicorp/kubevirt
+PLUGIN_VERSION := 1.1.0
 
 # 7z unpacks the Microsoft UDF tree without sudo and xorriso rebuilds the ISO.
 # Checked here rather than in preflight so an Ubuntu-only run is not blocked on
 # Windows tools.
-CORE_TOOLS := docker kind kubectl packer virtctl git go
+CORE_TOOLS := docker kind kubectl packer virtctl
 WIN_TOOLS  := xorriso curl 7z
 
 # Progress lines. Keep messages free of '%' — these are printf formats.
@@ -87,17 +84,10 @@ cluster: preflight ## kind + KubeVirt + CDI
 
 ##@ Golden images
 
-# Order-only prerequisite: cloned when absent, otherwise left untouched, so
-# building from a dirty local checkout keeps working.
-$(PLUGIN_DIR):
-	$(SAY) "Cloning the Packer plugin fork — $(PLUGIN_REF)"
-	git clone --branch $(PLUGIN_REF) --single-branch $(PLUGIN_REPO) $(PLUGIN_DIR)
+packer-plugin:
+	packer plugins install "$(PLUGIN_SOURCE)" "v$(PLUGIN_VERSION)"
 
-packer-init-local: | $(PLUGIN_DIR)
-	$(MAKE) -C $(PLUGIN_DIR) build
-	packer plugins install --path $(PLUGIN_DIR)/packer-plugin-kubevirt "$(PLUGIN_SOURCE)"
-
-golden-ubuntu: packer-init-local ## Build the Ubuntu golden image (~20 min)
+golden-ubuntu: packer-plugin ## Build the Ubuntu golden image (~20 min)
 	kubectl apply -f golden/ubuntu/iso-dv.yaml
 	kubectl wait --for=condition=Ready dv/ubuntu-2404-iso --timeout=20m
 	$(SAY) "Packer build: installs OS, XFCE, x11vnc, then generalizes"
@@ -195,7 +185,7 @@ $(WIN_ISO_OUT): $(WIN_ISO_SRC) golden/windows/autounattend.xml
 
 prepare-windows-iso: preflight-windows $(WIN_ISO_OUT)
 
-golden-windows: packer-init-local prepare-windows-iso ## Build the Windows golden image (~45 min)
+golden-windows: packer-plugin prepare-windows-iso ## Build the Windows golden image (~45 min)
 	kubectl delete dv windows-iso --ignore-not-found
 	kubectl patch pvc windows-iso -n $(NAMESPACE) -p '{"metadata":{"finalizers":[]}}' --type=merge 2>/dev/null || true
 	kubectl delete pvc windows-iso --ignore-not-found
@@ -241,14 +231,14 @@ check-namespace:
 serve: check-namespace
 	kubectl apply -f deploy/guacamole.yaml
 	$(WARN) "Waiting for MySQL — the first start runs schema init"
-	kubectl wait --for=condition=Ready pod -l app=mysql --timeout=3m
-	kubectl wait --for=condition=Ready pod -l app=guacamole --timeout=2m
+	kubectl rollout status deployment/mysql --timeout=3m
+	kubectl rollout status deployment/guacamole --timeout=2m
 	kubectl create configmap portal-nginx-conf --from-file=nginx.conf=portal/nginx.conf \
 		--dry-run=client -o yaml | kubectl apply -f -
 	# Drop the pre-rename Service so NodePort 30000 is free for guac-proxy.
 	kubectl delete deployment,svc student-portal --ignore-not-found
 	kubectl apply -f deploy/guac-proxy.yaml
-	kubectl wait --for=condition=Ready pod -l app=guac-proxy --timeout=2m
+	kubectl rollout status deployment/guac-proxy --timeout=2m
 
 # Anything other than ubuntu or windows would otherwise fail later and less
 # clearly, on a `deploy/vm-$(OS).yaml` that does not exist.
@@ -342,6 +332,6 @@ clean-cluster: ## Delete the kind cluster outright (full reset)
 	kind delete cluster
 	$(SAY) "Cluster deleted — start again with: make cluster"
 
-.PHONY: help preflight cluster packer-init-local golden-ubuntu preflight-windows \
+.PHONY: help preflight cluster packer-plugin golden-ubuntu preflight-windows \
         fetch-windows-iso prepare-windows-iso golden-windows check-namespace check-os check-golden \
         serve vm vm-url vm-delete status console clean clean-all clean-cluster
